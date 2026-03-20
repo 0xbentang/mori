@@ -1,43 +1,38 @@
 import Foundation
-import GRDB
 import MoriCore
 
 public struct WorktreeRepository: Sendable {
-    private let database: AppDatabase
+    private let store: JSONStore
 
-    public init(database: AppDatabase) {
-        self.database = database
+    public init(store: JSONStore) {
+        self.store = store
     }
 
     // MARK: - Read
 
     public func fetchAll(forProject projectId: UUID) throws -> [Worktree] {
-        try database.reader.read { db in
-            try WorktreeRecord
-                .filter(Column("projectId") == projectId.uuidString)
-                .fetchAll(db)
-                .compactMap { $0.toModel() }
-        }
+        store.data.worktrees.filter { $0.projectId == projectId }
     }
 
     public func fetch(id: UUID) throws -> Worktree? {
-        try database.reader.read { db in
-            try WorktreeRecord.fetchOne(db, key: id.uuidString)?.toModel()
-        }
+        store.data.worktrees.first { $0.id == id }
     }
 
     // MARK: - Write
 
     public func save(_ worktree: Worktree) throws {
-        let record = WorktreeRecord(from: worktree)
-        try database.writer.write { db in
-            try record.save(db)
+        store.mutate { data in
+            if let index = data.worktrees.firstIndex(where: { $0.id == worktree.id }) {
+                data.worktrees[index] = worktree
+            } else {
+                data.worktrees.append(worktree)
+            }
         }
     }
 
     public func delete(id: UUID) throws {
-        _ = try database.writer.write { db in
-            try WorktreeRecord.deleteOne(db, key: id.uuidString)
+        store.mutate { data in
+            data.worktrees.removeAll { $0.id == id }
         }
     }
 }
